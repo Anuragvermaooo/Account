@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Password Key</title>
+    <style>
+        body {
+            background-color: #0f0f0f;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            display: flex;
+            flex-wrap: wrap;
+            margin: 0;
+            padding: 20px;
+            height: auto;
+        }
+        .left, .right {
+            flex: 1 1 100%;
+            padding: 20px;
+           
+        }
+        @media(min-width: 768px) {
+            .left, .right {
+                flex: 1;
+            }
+            .left {
+                border-right: 2px solid #00ff00;
+            }
+        }
+        .left {
+            overflow-y: auto;
+        }
+        .right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        h1 {
+            border-bottom: 2px solid #00ff00;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        .account-line {
+            background: #1a1a1a;
+            border: 1px solid #00ff00;
+            border-radius: 10px;
+            padding: 10px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            overflow-wrap: break-word;
+        }
+        .account-details {
+            display: none;
+            margin-top: 10px;
+        }
+        button {
+            background: transparent;
+            border: 1px solid #00ff00;
+            color: #00ff00;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            margin-right: 5px;
+        }
+        button:hover {
+            background: #00ff00;
+            color: #0f0f0f;
+        }
+        input {
+            background: #0f0f0f;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 8px;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            width: 100%;
+        }
+        .button-row {
+            display: flex;
+            flex-wrap: wrap;
+        }
+        .export-import {
+            margin-top: 20px;
+        }
+        #pinOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 1000;
+        }
+        #pinOverlay input {
+            width: 200px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="pinOverlay">
+        <h1 id="pinTitle">Set Master PIN</h1>
+        <input type="password" id="pinInput" placeholder="Enter PIN">
+        <button id="submitBtn">Submit</button>
+        <button id="resetOption" style="display:none; margin-top:10px;">Reset PIN</button>
+    </div>
+
+    <div class="left">
+        <h1>Password Key</h1>
+        <input type="text" id="searchBox" placeholder="Search Accounts" onkeyup="filterAccounts()">
+        <div id="accountsContainer"></div>
+        <div class="export-import">
+            <button onclick="exportDatabase()">Export Database</button>
+            <input type="file" id="importFile" style="display:none" accept="application/json" onchange="importDatabase(event)">
+            <button onclick="document.getElementById('importFile').click()">Import Database</button>
+        </div>
+    </div>
+
+    <div class="right">
+        <h1>Add Account</h1>
+        <input type="text" id="accountName" placeholder="Account Name">
+        <input type="text" id="accountID" placeholder="ID/Username">
+        <input type="text" id="accountPassword" placeholder="Password">
+        <button id="saveBtn">Save</button>
+    </div>
+
+    <script>
+        let accounts = JSON.parse(localStorage.getItem('accounts')) || [];
+        let pinAttempts = 0;
+
+        function saveToLocalStorage() {
+            localStorage.setItem('accounts', JSON.stringify(accounts));
+        }
+
+        function renderAccounts() {
+            const container = document.getElementById('accountsContainer');
+            container.innerHTML = '';
+            accounts.forEach((account, index) => {
+                const accDiv = document.createElement('div');
+                accDiv.className = 'account-line';
+                accDiv.innerHTML = `${account.name}`;
+                accDiv.addEventListener('click', () => toggleDetails(index));
+
+                const detailsDiv = document.createElement('div');
+                detailsDiv.className = 'account-details';
+                detailsDiv.innerHTML = `
+                    <p>Account Name: ${account.name}</p>
+                    <p>ID/Username: ${account.id}</p>
+                    <p>Password: ${account.password}</p>
+                    <div class="button-row">
+                        <button onclick="editAccount(${index})">Edit</button>
+                        <button onclick="deleteAccount(${index})">Delete</button>
+                    </div>
+                `;
+
+                accDiv.appendChild(detailsDiv);
+                container.appendChild(accDiv);
+            });
+        }
+
+        function toggleDetails(index) {
+            const accountDivs = document.querySelectorAll('.account-line');
+            const detailsDiv = accountDivs[index].querySelector('.account-details');
+            detailsDiv.style.display = detailsDiv.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function addAccount() {
+            const name = document.getElementById('accountName').value.trim();
+            const id = document.getElementById('accountID').value.trim();
+            const password = document.getElementById('accountPassword').value.trim();
+
+            if(name === '' || id === '' || password === '') {
+                alert('Please fill all fields!');
+                return;
+            }
+
+            accounts.push({ name, id, password });
+            saveToLocalStorage();
+            renderAccounts();
+
+            document.getElementById('accountName').value = '';
+            document.getElementById('accountID').value = '';
+            document.getElementById('accountPassword').value = '';
+        }
+
+        function deleteAccount(index) {
+            accounts.splice(index, 1);
+            saveToLocalStorage();
+            renderAccounts();
+        }
+
+        function editAccount(index) {
+            const account = accounts[index];
+            const newName = prompt('Edit Account Name:', account.name);
+            const newID = prompt('Edit ID/Username:', account.id);
+            const newPassword = prompt('Edit Password:', account.password);
+
+            if(newName !== null && newID !== null && newPassword !== null) {
+                accounts[index] = { name: newName, id: newID, password: newPassword };
+                saveToLocalStorage();
+                renderAccounts();
+            }
+        }
+
+        function exportDatabase() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(accounts));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "database/accounts.json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        function importDatabase(event) {
+            const file = event.target.files[0];
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data)) {
+                        accounts = data;
+                        saveToLocalStorage();
+                        renderAccounts();
+                    } else {
+                        alert('Invalid file format');
+                    }
+                } catch (err) {
+                    alert('Error reading file');
+                }
+            }
+            reader.readAsText(file);
+        }
+
+        function filterAccounts() {
+            const query = document.getElementById('searchBox').value.toLowerCase();
+            const filtered = accounts.filter(acc => acc.name.toLowerCase().includes(query));
+            const container = document.getElementById('accountsContainer');
+            container.innerHTML = '';
+            filtered.forEach((account, index) => {
+                const accDiv = document.createElement('div');
+                accDiv.className = 'account-line';
+                accDiv.innerHTML = `${account.name}`;
+                accDiv.addEventListener('click', () => toggleDetails(index));
+
+                const detailsDiv = document.createElement('div');
+                detailsDiv.className = 'account-details';
+                detailsDiv.innerHTML = `
+                    <p>Account Name: ${account.name}</p>
+                    <p>ID/Username: ${account.id}</p>
+                    <p>Password: ${account.password}</p>
+                    <div class="button-row">
+                        <button onclick="editAccount(${index})">Edit</button>
+                        <button onclick="deleteAccount(${index})">Delete</button>
+                    </div>
+                `;
+
+                accDiv.appendChild(detailsDiv);
+                container.appendChild(accDiv);
+            });
+        }
+
+        function submitPIN() {
+            const pinValue = document.getElementById('pinInput').value.trim();
+            let storedPIN = localStorage.getItem('masterPIN');
+            if (!storedPIN) {
+                localStorage.setItem('masterPIN', pinValue);
+                document.getElementById('pinOverlay').style.display = 'none';
+                renderAccounts();
+            } else {
+                if (pinValue === storedPIN) {
+                    document.getElementById('pinOverlay').style.display = 'none';
+                    renderAccounts();
+                } else {
+                    pinAttempts++;
+                    alert('Incorrect PIN');
+                    if (pinAttempts >= 5) {
+                        document.getElementById('resetOption').style.display = 'block';
+                    }
+                }
+            }
+        }
+
+        document.getElementById('resetOption').addEventListener('click', () => {
+            localStorage.removeItem('masterPIN');
+            document.getElementById('pinTitle').innerText = 'Set Master PIN';
+            document.getElementById('pinInput').value = '';
+            document.getElementById('resetOption').style.display = 'none';
+            pinAttempts = 0;
+        });
+
+        document.getElementById('saveBtn').addEventListener('click', addAccount);
+        document.getElementById('submitBtn').addEventListener('click', submitPIN);
+
+        window.onload = function() {
+            if (localStorage.getItem('masterPIN')) {
+                document.getElementById('pinTitle').innerText = 'Enter Master PIN';
+            }
+            document.getElementById('pinOverlay').style.display = 'flex';
+        };
+    </script>
+</body>
+</html>
